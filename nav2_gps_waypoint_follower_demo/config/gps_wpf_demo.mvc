@@ -22,9 +22,12 @@ displays:
       visible: true
       collapsed: false
       custom_sources:
-        []
+        - base_url: https://api.maptiler.com/maps/basic-v2/256/{level}/{x}/{y}.png?key=<api_key>
+          max_zoom: 15
+          name: Custom
+          type: wmts
       bing_api_key: ""
-      source: Bing Maps (terrain)
+      source: Custom
   - type: mapviz_plugins/point_click_publisher
     name: new display
     config:

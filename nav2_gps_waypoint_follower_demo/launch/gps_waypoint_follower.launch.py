@@ -21,14 +21,14 @@ from launch.substitutions import LaunchConfiguration
 from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.conditions import IfCondition
+from launch_ros.actions import Node
 from nav2_common.launch import RewrittenYaml
 
 
 def generate_launch_description():
     # Get the launch directory
-    bringup_dir = get_package_share_directory('nav2_bringup')
-    gps_wpf_dir = get_package_share_directory(
-        "nav2_gps_waypoint_follower_demo")
+    gps_wpf_dir = get_package_share_directory("nav2_gps_waypoint_follower_demo")
+    ugv_sim_dir = get_package_share_directory("husarion_ugv_gazebo")
     launch_dir = os.path.join(gps_wpf_dir, 'launch')
     params_dir = os.path.join(gps_wpf_dir, "config")
     nav2_params = os.path.join(params_dir, "nav2_no_map_params.yaml")
@@ -36,33 +36,39 @@ def generate_launch_description():
         source_file=nav2_params, root_key="", param_rewrites="", convert_types=True
     )
 
-    use_rviz = LaunchConfiguration('use_rviz')
     use_mapviz = LaunchConfiguration('use_mapviz')
-
-    declare_use_rviz_cmd = DeclareLaunchArgument(
-        'use_rviz',
-        default_value='False',
-        description='Whether to start RVIZ')
+    use_interactive_waypoint_follower = LaunchConfiguration('use_interactive_waypoint_follower')
+    launch_sim = LaunchConfiguration('launch_sim')
 
     declare_use_mapviz_cmd = DeclareLaunchArgument(
-        'use_mapviz',
-        default_value='False',
-        description='Whether to start mapviz')
+        'use_mapviz', default_value='True', description='Whether to start mapviz'
+    )
+
+    declare_use_interactive_waypoint_follower_cmd = DeclareLaunchArgument(
+        'use_interactive_waypoint_follower',
+        default_value='True',
+        description='Whether to use the interactive waypoint follower',
+    )
+
+    declare_launch_sim_cmd = DeclareLaunchArgument(
+        'launch_sim', default_value='True', description='Whether to launch the simulation'
+    )
 
     gazebo_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(launch_dir, 'gazebo_gps_world.launch.py'))
+        PythonLaunchDescriptionSource(os.path.join(ugv_sim_dir, 'launch', 'simulation.launch.py')),
+        launch_arguments={
+            'gz_world': 'sonoma_raceway',
+            'components_config_path': os.path.join(params_dir, "components.yaml"),
+        }.items(),
+        condition=IfCondition(launch_sim),
     )
 
     robot_localization_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(launch_dir, 'dual_ekf_navsat.launch.py'))
+        PythonLaunchDescriptionSource(os.path.join(launch_dir, 'dual_ekf_navsat.launch.py'))
     )
 
     navigation2_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(bringup_dir, "launch", "navigation_launch.py")
-        ),
+        PythonLaunchDescriptionSource(os.path.join(gps_wpf_dir, "launch", "navigation.launch.py")),
         launch_arguments={
             "use_sim_time": "True",
             "params_file": configured_params,
@@ -70,22 +76,23 @@ def generate_launch_description():
         }.items(),
     )
 
-    rviz_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(bringup_dir, "launch", 'rviz_launch.py')),
-        condition=IfCondition(use_rviz)
+    mapviz_cmd = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(launch_dir, 'mapviz.launch.py')),
+        condition=IfCondition(use_mapviz),
     )
 
-    mapviz_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(launch_dir, 'mapviz.launch.py')),
-        condition=IfCondition(use_mapviz)
+    interactive_waypoint_follower_cmd = Node(
+        package='nav2_gps_waypoint_follower_demo',
+        executable='interactive_waypoint_follower',
+        name='interactive_waypoint_follower',
+        condition=IfCondition(use_interactive_waypoint_follower),
     )
 
     # Create the launch description and populate
     ld = LaunchDescription()
 
     # simulator launch
+    ld.add_action(declare_launch_sim_cmd)
     ld.add_action(gazebo_cmd)
 
     # robot localization launch
@@ -95,9 +102,11 @@ def generate_launch_description():
     ld.add_action(navigation2_cmd)
 
     # viz launch
-    ld.add_action(declare_use_rviz_cmd)
-    ld.add_action(rviz_cmd)
     ld.add_action(declare_use_mapviz_cmd)
     ld.add_action(mapviz_cmd)
+
+    # interactive waypoint follower launch
+    ld.add_action(declare_use_interactive_waypoint_follower_cmd)
+    ld.add_action(interactive_waypoint_follower_cmd)
 
     return ld
